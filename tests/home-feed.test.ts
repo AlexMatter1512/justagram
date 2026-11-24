@@ -8,6 +8,7 @@ const field = "xdt_api__v1__feed__timeline__connection";
 const server = field + "(first:4)";
 const merged = "__PolarisFeedPage__" + field + "_connection(order:\"ranked\")";
 const profile = "xdt_api__v1__feed__user_timeline_graphql_connection";
+const stories = "xdt_api__v1__feed__reels_tray";
 
 function connection(type = "XDTFeedTimelineResponseConnection") {
   const pageInfo = { setValue: mock(() => {}) };
@@ -20,7 +21,7 @@ function connection(type = "XDTFeedTimelineResponseConnection") {
 }
 
 function setup(available = true) {
-  const records = new Map([server, merged, profile, "xdt_viewer"].map(key => [key, connection()] as const));
+  const records = new Map([server, merged, profile, stories, "xdt_viewer"].map(key => [key, connection()] as const));
   const update = { getRoot: () => ({ getLinkedRecord: (key: string) => records.get(key) }) };
   const dispose = mock(() => {});
   const env = {
@@ -48,16 +49,17 @@ function setup(available = true) {
 }
 
 describe("Home timeline filter", () => {
-  test("empties only the Home connections and disables their pagination", () => {
+  test("retains the timeline entries Stories needs and disables only Home pagination", () => {
     const { records } = setup();
     for (const key of [server, merged]) {
       const record = records.get(key)!;
-      expect(record.setLinkedRecords).toHaveBeenCalledWith([], "edges");
+      expect(record.setLinkedRecords).not.toHaveBeenCalled();
       expect(record.pageInfo.setValue).toHaveBeenCalledWith(false, "has_next_page");
       expect(record.pageInfo.setValue).toHaveBeenCalledWith(false, "has_previous_page");
     }
-    for (const key of [profile, "xdt_viewer"]) {
+    for (const key of [profile, stories, "xdt_viewer"]) {
       expect(records.get(key)!.setLinkedRecords).not.toHaveBeenCalled();
+      expect(records.get(key)!.pageInfo.setValue).not.toHaveBeenCalled();
     }
   });
 
@@ -88,7 +90,9 @@ describe("Home timeline filter", () => {
     records.set(field + "(after:\"cursor\")", nextPage);
     records.set(field, unknown);
     env.applyUpdate.mock.calls[0]![0].storeUpdater(update);
-    expect(nextPage.setLinkedRecords).toHaveBeenCalledWith([], "edges");
-    expect(unknown.setLinkedRecords).not.toHaveBeenCalled();
+    expect(nextPage.setLinkedRecords).not.toHaveBeenCalled();
+    expect(nextPage.pageInfo.setValue).toHaveBeenCalledWith(false, "has_next_page");
+    expect(nextPage.pageInfo.setValue).toHaveBeenCalledWith(false, "has_previous_page");
+    expect(unknown.pageInfo.setValue).not.toHaveBeenCalled();
   });
 });

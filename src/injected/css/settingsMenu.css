@@ -23,6 +23,12 @@
   font-size: 12px;
   color: #ffa7c5;
 }
+#justagram-menu [data-key="commitmentMode"][data-locked] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#justagram-menu [data-key="commitmentMode"][data-locked] input { pointer-events: none; }
 #justagram-menu input[role=switch] {
   appearance: none;
   position: relative;

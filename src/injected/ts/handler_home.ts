@@ -1,7 +1,6 @@
 type FeedRecord = {
   getLinkedRecord(field: string): FeedRecord | null | undefined;
   getType(): string;
-  setLinkedRecords(records: FeedRecord[], field: string): void;
   setValue(value: boolean, field: string): void;
 };
 
@@ -37,8 +36,8 @@ type RelayEnvironment = {
       environment ??= instagram.require?.('PolarisRelayEnvironment');
       const env = environment;
       if (!env?.applyUpdate || !env.getStore) return;
-      // An optimistic update is reapplied as responses arrive. Disposing it reveals
-      // the current server data, including responses received while Home was hidden.
+      // An empty timeline makes Instagram unmount the Stories tray. Leave the
+      // entries mounted for the CSS filter and stop Relay from loading more pages.
       filter = env.applyUpdate({
         storeUpdater(store) {
           const fields = env.getStore().getSource().get('client:root');
@@ -48,7 +47,6 @@ type RelayEnvironment = {
             if (!homeFields.has(key.split('(', 1)[0]!)) continue;
             const connection = root.getLinkedRecord(key);
             if (connection?.getType() !== 'XDTFeedTimelineResponseConnection') continue;
-            connection.setLinkedRecords([], 'edges');
             const pageInfo = connection.getLinkedRecord('page_info');
             pageInfo?.setValue(false, 'has_next_page');
             pageInfo?.setValue(false, 'has_previous_page');

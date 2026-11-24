@@ -62,12 +62,15 @@ export class BrowserService {
       const message = event.data;
       if (!message) return;
       try {
-        if (message.type === "saveSettings" && instagramPage && typeof message.requestId === "string") {
+        const unlock = message.type === "unlockCommitmentMode";
+        if ((message.type === "saveSettings" || unlock) && instagramPage && typeof message.requestId === "string") {
           const { requestId, key, enabled, confirmed } = message;
           let result;
           try {
-            const settings = SettingsService.update(profileId, key, enabled, confirmed === true);
-            if (cordova.platformId === "android" && key === "dmOnlyMode") {
+            const settings = unlock
+              ? SettingsService.unlockCommitmentMode(profileId)
+              : SettingsService.update(profileId, key, enabled, confirmed === true);
+            if (!unlock && cordova.platformId === "android" && key === "dmOnlyMode") {
               cordova.exec(
                 () => {},
                 error => console.error("[JustAgram] Could not update Android Back", error),

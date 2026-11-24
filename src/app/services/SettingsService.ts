@@ -46,6 +46,15 @@ export class SettingsService {
     return settings;
   }
 
+  public static unlockCommitmentMode(profileId: string): Settings {
+    const settings = this.load(profileId);
+    if (settings.commitmentMode) {
+      settings.commitmentMode = false;
+      localStorage.setItem(this.profileKey(profileId), JSON.stringify(settings));
+    }
+    return settings;
+  }
+
   public static removeProfile(profileId: string): void {
     localStorage.removeItem(this.profileKey(profileId));
   }

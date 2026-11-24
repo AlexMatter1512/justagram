@@ -1,11 +1,19 @@
-/* Keep the feed mounted and preserve its scroll position while hidden. */
-html.justagram-home :is(main, [role="main"]),
-html.justagram-home :is(main, [role="main"]) * {
+/* Cover Home even while its header outlasts the URL during navigation.
+   Keep the Stories tray and its wrapping elements visible. */
+:is(
+  html.justagram-home :is(main, [role="main"]),
+  nav:has(header a:is([href="#"], [href="/"])):has(header a[href="/notifications/"]) + :is(main, [role="main"])
+) :not(:is(
+  [data-pagelet="story_tray"],
+  [data-pagelet="story_tray"] *,
+  :has([data-pagelet="story_tray"])
+)) {
   visibility: hidden !important;
 }
 
-/* The URL can change while Home's header and suggestions are still mounted. */
-nav:has(header a:is([href="#"], [href="/"])):has(header a[href="/notifications/"]) + :is(main, [role="main"]) {
-  visibility: hidden !important;
-  opacity: 0 !important;
+/* Older WebViews drop the :has() branches in :is(), so the tray can inherit hidden visibility. */
+@supports not selector(:has(*)) {
+  html.justagram-home :is(main, [role="main"]) [data-pagelet="story_tray"] {
+    visibility: visible !important;
+  }
 }

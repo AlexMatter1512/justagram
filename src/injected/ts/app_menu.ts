@@ -111,8 +111,13 @@ import { isLocked, isSettingKey, requiresConfirmation, type Settings } from '../
       (menuOverlay as HTMLElement).style.display = 'flex';
     }
 
-    document.getElementById('justagram-switch-profile')?.addEventListener('click', () => {
+    function closeMenu(): void {
       menuOverlay.style.display = 'none';
+      cancelCommitmentPress();
+    }
+
+    document.getElementById('justagram-switch-profile')?.addEventListener('click', () => {
+      closeMenu();
       window.dispatchEvent(new Event('justagram-open-profiles'));
     });
 
@@ -121,15 +126,11 @@ import { isLocked, isSettingKey, requiresConfirmation, type Settings } from '../
     bindHomeLongPress(openMenu);
 
     // Close menu
-    closeBtn.addEventListener('click', function() {
-      (menuOverlay as HTMLElement).style.display = 'none';
-    });
+    closeBtn.addEventListener('click', closeMenu);
 
     // Close on overlay click
     menuOverlay.addEventListener('click', function(e: Event) {
-      if (e.target === menuOverlay) {
-        (menuOverlay as HTMLElement).style.display = 'none';
-      }
+      if (e.target === menuOverlay) closeMenu();
     });
 
     const rows = menuOverlay.querySelectorAll<HTMLLabelElement>('.justagram-toggle-item');
@@ -137,6 +138,61 @@ import { isLocked, isSettingKey, requiresConfirmation, type Settings } from '../
     const error = document.getElementById('jg-settings-error')!;
     let warningKey: keyof Settings | undefined;
     let pending: { id: string; openInbox: boolean; timer: number } | undefined;
+    const commitmentRow = menuOverlay.querySelector<HTMLLabelElement>('[data-key="commitmentMode"]')!;
+    let commitmentPress: { event: PointerEvent; timer: number } | undefined;
+    let suppressCommitmentClick = false;
+
+    function cancelCommitmentPress(): void {
+      window.clearTimeout(commitmentPress?.timer);
+      commitmentPress = undefined;
+    }
+
+    function endCommitmentPress(event: PointerEvent): void {
+      if (commitmentPress?.event.pointerId === event.pointerId) cancelCommitmentPress();
+    }
+
+    commitmentRow.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      suppressCommitmentClick = false;
+      cancelCommitmentPress();
+      if (!pageData.settings.commitmentMode || pending || warningKey) return;
+
+      commitmentRow.setPointerCapture(event.pointerId);
+      commitmentPress = {
+        event,
+        timer: window.setTimeout(() => {
+          cancelCommitmentPress();
+          if (!pageData.settings.commitmentMode || pending || warningKey ||
+              !commitmentRow.contains(document.elementFromPoint(event.clientX, event.clientY))) return;
+          suppressCommitmentClick = true;
+          sendSettings({ type: 'unlockCommitmentMode' });
+        }, 10_000),
+      };
+    });
+    commitmentRow.addEventListener('pointermove', event => {
+      const start = commitmentPress?.event;
+      if (start?.pointerId === event.pointerId && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > 10) {
+        cancelCommitmentPress();
+      }
+    });
+    commitmentRow.addEventListener('pointerup', endCommitmentPress);
+    commitmentRow.addEventListener('pointercancel', endCommitmentPress);
+    commitmentRow.addEventListener('lostpointercapture', endCommitmentPress);
+    commitmentRow.addEventListener('contextmenu', event => {
+      if (commitmentPress || suppressCommitmentClick) event.preventDefault();
+    });
+    commitmentRow.addEventListener('click', event => {
+      if (!suppressCommitmentClick || event.detail === 0) return;
+      suppressCommitmentClick = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+    window.addEventListener('blur', cancelCommitmentPress);
+    window.addEventListener('pagehide', cancelCommitmentPress);
+    window.addEventListener('justagram-navigation', cancelCommitmentPress);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) cancelCommitmentPress();
+    });
 
     function renderSettings(): void {
       const settings = pageData.settings;
@@ -159,7 +215,10 @@ import { isLocked, isSettingKey, requiresConfirmation, type Settings } from '../
       renderSettings();
     }
 
-    function save(key: keyof Settings, confirmed: boolean): void {
+    function sendSettings(request:
+      { type: 'saveSettings'; key: keyof Settings; enabled: boolean; confirmed: boolean } |
+      { type: 'unlockCommitmentMode' }
+    ): void {
       const bridge = window.webkit?.messageHandlers?.cordova_iab;
       if (!bridge) {
         finishSave('Couldn’t reach JustAgram. Reopen the app and try again.');
@@ -168,16 +227,20 @@ import { isLocked, isSettingKey, requiresConfirmation, type Settings } from '../
       const id = crypto.randomUUID();
       pending = {
         id,
-        openInbox: key === 'dmOnlyMode' && !pageData.settings.dmOnlyMode && window.location.pathname === '/',
+        openInbox: request.type === 'saveSettings' && request.key === 'dmOnlyMode' && request.enabled && window.location.pathname === '/',
         timer: window.setTimeout(() => finishSave('Save timed out. Please try again.'), 10000),
       };
       error.textContent = '';
       renderSettings();
       try {
-        bridge.postMessage(JSON.stringify({ type: 'saveSettings', requestId: id, key, enabled: !pageData.settings[key], confirmed }));
+        bridge.postMessage(JSON.stringify({ ...request, requestId: id }));
       } catch {
         finishSave('Couldn’t save this setting. Please try again.');
       }
+    }
+
+    function save(key: keyof Settings, confirmed: boolean): void {
+      sendSettings({ type: 'saveSettings', key, enabled: !pageData.settings[key], confirmed });
     }
 
     window.addEventListener('justagram-settings-result', event => {
